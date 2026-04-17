@@ -1,0 +1,2 @@
+# sentinel-firewall
+Block list
