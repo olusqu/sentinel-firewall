@@ -1,0 +1,44 @@
+# Weekly refresh of Filter.txt (Sentinel Firewall) from StevenBlack/hosts
+# (porn extension). Own extra domains: add a file custom.txt with lines like
+#   0.0.0.0 example-site.com
+# they are appended on every update, so they never get lost.
+name: Update filter list
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # every Monday 04:17 UTC
+  workflow_dispatch:        # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the latest list
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn/hosts -o Filter.new
+          # refuse a broken or truncated download instead of shipping it to every app
+          count=$(grep -c '^0\.0\.0\.0 ' Filter.new || true)
+          echo "domains: $count"
+          test "$count" -gt 100000
+          if [ -f custom.txt ]; then
+            printf '\n# ---- custom domains (custom.txt) ----\n' >> Filter.new
+            grep -E '^0\.0\.0\.0 ' custom.txt >> Filter.new || true
+          fi
+          mv Filter.new Filter.txt
+
+      - name: Commit if the list changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Filter.txt
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "Updated filter list from StevenBlack/hosts"
+            git push
+          fi
